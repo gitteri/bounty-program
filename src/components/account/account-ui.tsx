@@ -1,7 +1,7 @@
 'use client'
 
 import { useWallet } from '@solana/wallet-adapter-react'
-import { LAMPORTS_PER_SOL, PublicKey } from '@solana/web3.js'
+import { AccountInfo, LAMPORTS_PER_SOL, ParsedAccountData, PublicKey } from '@solana/web3.js'
 import { RefreshCw } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
@@ -10,6 +10,7 @@ import { useCluster } from '../cluster/cluster-data-access'
 import { ExplorerLink } from '../cluster/cluster-ui'
 import {
   useGetBalance,
+  useGetMintData,
   useGetSignatures,
   useGetTokenAccounts,
   useRequestAirdrop,
@@ -78,6 +79,70 @@ export function AccountButtons({ address }: { address: PublicKey }) {
   )
 }
 
+function AccountTokenRow({ account, pubkey }: { account: AccountInfo<ParsedAccountData>; pubkey: PublicKey }) {
+  const mintData = useGetMintData({ mint: account.data.parsed.info.mint })
+  const {mintName, mintSymbol} = mintData.isSuccess && mintData.data ?
+    (() => {
+      const data = mintData.data?.value?.data;
+      if (
+        data &&
+        typeof data !== 'undefined' &&
+        typeof (data as ParsedAccountData).parsed === 'object' &&
+        (data as ParsedAccountData).parsed.info &&
+        Array.isArray((data as ParsedAccountData).parsed.info.extensions)
+      ) {
+        type Extension = { extension: string; state?: { symbol?: string, name?: string } };
+        const extensions = (data as ParsedAccountData).parsed.info.extensions as Extension[];
+        const tokenMetadata = extensions.find((ext) => ext.extension === 'tokenMetadata');
+        return {
+          mintName: tokenMetadata?.state?.name,
+          mintSymbol: tokenMetadata?.state?.symbol,
+        }
+      }
+      return {
+        mintName: "",
+        mintSymbol: "",
+      }
+    })() : {
+      mintName: "",
+      mintSymbol: "",
+    }
+  return (
+    <TableRow key={pubkey.toString()}>
+      <TableCell>
+        <div className="flex space-x-2">
+          <span className="font-mono">
+            <ExplorerLink label={ellipsify(pubkey.toString())} path={`account/${pubkey.toString()}`} />
+          </span>
+        </div>
+      </TableCell>
+      <TableCell>
+        <div className="flex space-x-2">
+          <span className="font-mono">
+            <ExplorerLink
+              label={ellipsify(account.data.parsed.info.mint)}
+              path={`account/${account.data.parsed.info.mint.toString()}`}
+            />
+          </span>
+        </div>
+      </TableCell>
+      <TableCell>
+        <div className="flex space-x-2">
+          <span className="font-mono">{mintName}</span>
+        </div>
+      </TableCell>
+      <TableCell>
+        <div className="flex space-x-2">
+          <span className="font-mono">{mintSymbol}</span>
+        </div>
+      </TableCell>
+      <TableCell className="text-right">
+        <span className="font-mono">{account.data.parsed.info.tokenAmount.uiAmount}</span>
+      </TableCell>
+    </TableRow>
+  )
+}
+
 export function AccountTokens({ address }: { address: PublicKey }) {
   const [showAll, setShowAll] = useState(false)
   const query = useGetTokenAccounts({ address })
@@ -122,35 +187,15 @@ export function AccountTokens({ address }: { address: PublicKey }) {
                 <TableRow>
                   <TableHead>Public Key</TableHead>
                   <TableHead>Mint</TableHead>
+                  <TableHead>Token Name</TableHead>
+                  <TableHead>Token Symbol</TableHead>
                   <TableHead className="text-right">Balance</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {items?.map(({ account, pubkey }) => (
-                  <TableRow key={pubkey.toString()}>
-                    <TableCell>
-                      <div className="flex space-x-2">
-                        <span className="font-mono">
-                          <ExplorerLink label={ellipsify(pubkey.toString())} path={`account/${pubkey.toString()}`} />
-                        </span>
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex space-x-2">
-                        <span className="font-mono">
-                          <ExplorerLink
-                            label={ellipsify(account.data.parsed.info.mint)}
-                            path={`account/${account.data.parsed.info.mint.toString()}`}
-                          />
-                        </span>
-                      </div>
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <span className="font-mono">{account.data.parsed.info.tokenAmount.uiAmount}</span>
-                    </TableCell>
-                  </TableRow>
+                  <AccountTokenRow key={pubkey.toString()} account={account} pubkey={pubkey} />
                 ))}
-
                 {(query.data?.length ?? 0) > 5 && (
                   <TableRow>
                     <TableCell colSpan={4} className="text-center">

@@ -50,6 +50,17 @@ export function useGetTokenAccounts({ address }: { address: PublicKey }) {
   })
 }
 
+export function useGetMintData({ mint }: { mint: PublicKey | string }) {
+  const { connection } = useConnection()
+  return useQuery({
+    queryKey: ['get-account-info', { endpoint: connection.rpcEndpoint, mint: mint.toString() }],
+    queryFn: () => {
+      const mintPubkey = typeof mint === 'string' ? new PublicKey(mint) : mint
+      return connection.getParsedAccountInfo(mintPubkey, { commitment: 'confirmed' })
+    },
+  })
+}
+
 export function useTransferSol({ address }: { address: PublicKey }) {
   const { connection } = useConnection()
   // const transactionToast = useTransactionToast()
